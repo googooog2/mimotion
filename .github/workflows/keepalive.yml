@@ -1,0 +1,35 @@
+name: Keepalive Workflow
+
+on:
+  schedule:
+    # 每周一 UTC 02:15（北京时间 10:15）检查一次，避开整点高峰期
+    - cron: '15 2 * * 1'
+  # 支持在 Actions 页面手动触发测试
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check inactivity and push empty commit if needed
+        run: |
+          LAST_COMMIT_TIME=$(git --no-pager log -1 --format=%ct)
+          NOW=$(date +%s)
+          DIFF_IN_DAYS=$(( (NOW - LAST_COMMIT_TIME) / 86400 ))
+          echo "距离上次提交已过去 ${DIFF_IN_DAYS} 天"
+
+          if [ "$DIFF_IN_DAYS" -ge 50 ]; then
+            echo "超过 50 天未更新，正在创建空提交以防止定时任务休眠..."
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "chore: keep scheduled workflows active"
+            git push
+          else
+            echo "仓库仍处于活跃期内，无需操作。"
+          fi
